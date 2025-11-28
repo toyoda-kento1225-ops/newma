@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>競走馬データベース</title>
+<style>
+/* --- ベーシック --- */
+:root{--accent:#1976d2;--card:#fff;--bg:#f5f7fb}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;margin:0;background:var(--bg);color:#222}
+header{background:var(--accent);color:#fff;padding:14px 16px;text-align:center;font-size:1.1rem}
+.container{max-width:980px;margin:12px auto;padding:0 12px}
+nav{display:flex;gap:8px;margin-top:10px}
+.tab{flex:1;padding:10px;border-radius:8px;background:#222;color:#fff;text-align:center;cursor:pointer}
+.tab.active{background:#444}
+.section{display:none;margin-top:12px}
+.section.active{display:block}
+.card{background:var(--card);padding:12px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,0.06);margin-bottom:12px}
+.input-row{display:flex;gap:8px;flex-wrap:wrap}
+.input-row > *{flex:1;min-width:120px}
+button{background:var(--accent);color:#fff;border:none;padding:8px 10px;border-radius:8px;cursor:pointer}
+.small{padding:6px 8px;font-size:.95rem}
+.list{max-height:360px;overflow:auto;border-radius:8px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid #eee;cursor:pointer}
+.item .meta{font-size:0.85rem;color:#555}
+.item .left{display:flex;align-items:center;gap:10px}
+.icon-badge{width:38px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px}
+.controls{display:flex;gap:8px}
+.controls button{background:#eee;color:#222}
+.color-input{width:44px;height:38px;padding:6px;border-radius:8px;border:1px solid #ddd}
+textarea{width:100%;min-height:120px;padding:8px;border-radius:8px;border:1px solid #ddd}
+.search{padding:8px;border-radius:8px;border:1px solid #ddd;width:100%}
+.label{font-weight:600;margin-bottom:6px;display:block}
+/* モバイル最適 */
+@media(min-width:720px){nav{gap:12px}.tab{padding:12px;font-size:1rem}}
+</style>
+</head>
+<body>
+<header>競走馬データベース（あなた専用）</header>
+<div class="container">
+  <nav>
+    <div id="tabRc" class="tab active">競馬場</div>
+    <div id="tabHorse" class="tab">競走馬</div>
+    <div id="tabRace" class="tab">レース</div>
+    <div id="tabMemo" class="tab">メモ</div>
+  </nav>
+
+  <!-- 並び替え -->
+  <div class="card input-row">
+    <div style="flex:1">
+      <label class="label">検索</label>
+      <input id="globalSearch" class="search" placeholder="名前で検索（競馬場・馬・レース）" oninput="renderAllFiltered()" />
+    </div>
+
+    <div style="width:210px">
+      <label class="label">並び替え</label>
+      <select id="sortMode" style="width:100%" onchange="renderAllFiltered()">
+        <option value="none">なし</option>
+        <option value="kana">五十音順（名前）</option>
+        <option value="created">作成順</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 競馬場セクション -->
+  <section id="rcSection" class="section active">
+    <div class="card">
+      <div class="label">競馬場を追加 / 編集</div>
+      <div class="input-row">
+        <input id="rcName" placeholder="例：東京競馬場" />
+        <input id="rcCourse" placeholder="コース例：芝1600m, ダート1200m" />
+        <input id="rcIcon" placeholder="アイコン（絵文字可）例：🏇" style="max-width:120px" />
+        <input id="rcColor" type="color" class="color-input" value="#4CAF50" />
+      </div>
+      <div style="margin-top:8px">
+        <button id="rcAddBtn" onclick="onAddOrUpdateRc()">追加</button>
+        <button onclick="clearRcForm()" style="background:#888;margin-left:8px">クリア</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">競馬場一覧</div>
+      <div id="rcList" class="list"></div>
+    </div>
+  </section>
+
+  <!-- 競走馬セクション -->
+  <section id="horseSection" class="section">
+    <div class="card">
+      <div class="label">競走馬を追加 / 編集</div>
+      <div class="input-row">
+        <input id="hName" placeholder="名前" />
+        <input id="hSex" placeholder="性別（牡/牝/セ）" style="max-width:110px" />
+        <input id="hRecord" placeholder="戦績 例：10戦5勝" />
+      </div>
+      <div class="input-row" style="margin-top:8px">
+        <input id="hTrainer" placeholder="調教師" />
+        <input id="hBlood" placeholder="血統" />
+        <input id="hIcon" placeholder="アイコン（絵文字）例：🐎" style="max-width:120px" />
+        <input id="hColor" type="color" class="color-input" value="#2196F3" />
+      </div>
+      <div style="margin-top:8px">
+        <button id="hAddBtn" onclick="onAddOrUpdateHorse()">追加</button>
+        <button onclick="clearHorseForm()" style="background:#888;margin-left:8px">クリア</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">競走馬一覧</div>
+      <div id="horseList" class="list"></div>
+    </div>
+  </section>
+
+  <!-- レースセクション -->
+  <section id="raceSection" class="section">
+    <div class="card">
+      <div class="label">レースを追加</div>
+      <div class="input-row">
+        <input id="raceName" placeholder="レース名" />
+        <input id="raceDate" type="date" style="max-width:160px" />
+        <input id="raceDistance" placeholder="距離例：芝1600m" />
+        <input id="raceIcon" placeholder="アイコン（絵文字）」" style="max-width:120px" />
+        <input id="raceColor" type="color" class="color-input" value="#FF9800" />
+      </div>
+      <div style="margin-top:8px">
+        <button id="raceAddBtn" onclick="onAddOrUpdateRace()">追加</button>
+        <button onclick="clearRaceForm()" style="background:#888;margin-left:8px">クリア</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">レース一覧</div>
+      <div id="raceList" class="list"></div>
+    </div>
+  </section>
+
+  <!-- メモセクション -->
+  <section id="memoSection" class="section">
+    <div class="card">
+      <div class="label">メモの対象</div>
+      <select id="memoTarget" style="width:100%;padding:8px;border-radius:8px;border:1px solid #ddd;margin-bottom:8px"></select>
+      <textarea id="memoText" placeholder="ここにメモを書いてください"></textarea>
+      <div style="margin-top:8px">
+        <button onclick="saveMemo()">保存</button>
+        <button onclick="clearMemo()" style="background:#888;margin-left:8px">クリア</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">メモ一覧（クリックで編集）</div>
+      <div id="memoList" class="list"></div>
+    </div>
+  </section>
+
+  <footer style="text-align:center;color:#666;padding:18px 0">ローカルのブラウザに保存されます（localStorage）。エクスポート/インポート機能は上位で追加可能。</footer>
+</div>
+
+<script>
+/* ---------- データ構造 ---------- */
+let racecourses = JSON.parse(localStorage.getItem('racecourses')||'[]');
+let horses = JSON.parse(localStorage.getItem('horses')||'[]');
+let races = JSON.parse(localStorage.getItem('races')||'[]');
+let memos = JSON.parse(localStorage.getItem('memos')||'{}');
+
+function persist(){
+  localStorage.setItem('racecourses', JSON.stringify(racecourses));
+  localStorage.setItem('horses', JSON.stringify(horses));
+  localStorage.setItem('races', JSON.stringify(races));
+  localStorage.setItem('memos', JSON.stringify(memos));
+}
+
+/* ---------- ヘルパー ---------- */
+function kanaSort(a,b){
+  // 五十音順（日本語ロケール）
+  return a.name.localeCompare(b.name,'ja');
+}
+function createdSort(a,b){ return (a._created||0)-(b._created||0); }
+function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function idify(name){ return name.replace(/[^a-z0-9_\-]/gi,'_'); }
+
+/* ---------- レンダリング ---------- */
+function renderRacecourses(list){
+  const el = document.getElementById('rcList');
+  if(!list) list = racecourses;
+  el.innerHTML = list.map(rc => `
+    <div class="item" onclick="selectMemo('rc:'+encodeURIComponent('${escapeHtml(rc.name)}'))">
+      <div class="left"><div class="icon-badge" style="background:${rc.color||'#4CAF50'}">${rc.icon||'🏇'}</div>
+        <div>
+          <div><strong>${escapeHtml(rc.name)}</strong></div>
+          <div class="meta">${escapeHtml(rc.course||'')}</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button onclick="event.stopPropagation(); editRacecourse('${escapeHtml(rc.name)}')">編集</button>
+        <button onclick="event.stopPropagation(); deleteRacecourse('${escapeHtml(rc.name)}')" style="background:#f55;color:#fff">削除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderHorses(list){
+  const el = document.getElementById('horseList');
+  if(!list) list = horses;
+  el.innerHTML = list.map(h => `
+    <div class="item" onclick="selectMemo('horse:'+encodeURIComponent('${escapeHtml(h.name)}'))">
+      <div class="left"><div class="icon-badge" style="background:${h.color||'#2196F3'}">${h.icon||'🐎'}</div>
+        <div>
+          <div><strong>${escapeHtml(h.name)}</strong> <span class="meta">(${escapeHtml(h.sex||'')})</span></div>
+          <div class="meta">${escapeHtml(h.record||'')} / ${escapeHtml(h.trainer||'')} / ${escapeHtml(h.blood||'')}</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button onclick="event.stopPropagation(); editHorse('${escapeHtml(h.name)}')">編集</button>
+        <button onclick="event.stopPropagation(); deleteHorse('${escapeHtml(h.name)}')" style="background:#f55;color:#fff">削除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderRaces(list){
+  const el = document.getElementById('raceList');
+  if(!list) list = races;
+  el.innerHTML = list.map(r => `
+    <div class="item" onclick="selectMemo('race:'+encodeURIComponent('${escapeHtml(r.name)}'))">
+      <div class="left"><div class="icon-badge" style="background:${r.color||'#FF9800'}">${r.icon||'🏁'}</div>
+        <div>
+          <div><strong>${escapeHtml(r.name)}</strong> <span class="meta">${escapeHtml(r.date||'')}</span></div>
+          <div class="meta">${escapeHtml(r.distance||'')}</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button onclick="event.stopPropagation(); editRace('${escapeHtml(r.name)}')">編集</button>
+        <button onclick="event.stopPropagation(); deleteRace('${escapeHtml(r.name)}')" style="background:#f55;color:#fff">削除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderMemoTargets(){
+  const sel = document.getElementById('memoTarget'); sel.innerHTML='';
+  sel.add(new Option('-- 選択 --',''));
+  racecourses.forEach(r=> sel.add(new Option('[競馬場] '+r.name,'rc:'+r.name)));
+  horses.forEach(h=> sel.add(new Option('[馬] '+h.name,'horse:'+h.name)));
+  races.forEach(r=> sel.add(new Option('[レース] '+r.name,'race:'+r.name)));
+}
+
+function renderMemoList(){
+  const el = document.getElementById('memoList');
+  const keys = Object.keys(memos).sort();
+  el.innerHTML = keys.map(k=>{
+    const short = k.split(':')[0];
+    return `
+      <div class="item" onclick="selectMemo('${encodeURIComponent(k)}')">
+        <div class='left'><div style='width:8px'></div><div><strong>${escapeHtml(k)}</strong><div class='meta'>${escapeHtml((memos[k]||'').slice(0,120))}</div></div></div>
+        <div class='controls'><button onclick='event.stopPropagation();deleteMemo("${escapeHtml(k)}")' style='background:#f55;color:#fff'>削除</button></div>
+      </div>`}).join('');
+}
+
+/* ---------- CRUD: 競馬場 ---------- */
+let rcEditName = null;
+function onAddOrUpdateRc(){
+  const name = document.getElementById('rcName').value.trim();
+  if(!name) return alert('名前を入力してください');
+  const course = document.getElementById('rcCourse').value.trim();
+  const icon = document.getElementById('rcIcon').value.trim();
+  const color = document.getElementById('rcColor').value;
+  if(rcEditName){
+    // 更新
+    const idx = racecourses.findIndex(r=>r.name===rcEditName);
+    if(idx>=0){ racecourses[idx] = {...racecourses[idx],name,course,icon,color}; }
+    rcEditName=null; document.getElementById('rcAddBtn').textContent='追加';
+  }else{
+    racecourses.push({name,course,icon,color,_created:Date.now()});
+  }
+  persist(); clearRcForm(); renderAll();
+}
+function editRacecourse(name){
+  const rc = racecourses.find(r=>r.name===name); if(!rc) return;
+  rcEditName = rc.name;
+  document.getElementById('rcName').value = rc.name;
+  document.getElementById('rcCourse').value = rc.course||'';
+  document.getElementById('rcIcon').value = rc.icon||'';
+  document.getElementById('rcColor').value = rc.color||'#4CAF50';
+  document.getElementById('rcAddBtn').textContent='更新';
+  // タブ移動
+  document.getElementById('tabRc').click();
+}
+function deleteRacecourse(name){
+  if(!confirm(name+' を削除しますか？')) return;
+  racecourses = racecourses.filter(r=>r.name!==name);
+  // メモも削除
+  Object.keys(memos).forEach(k=>{ if(k.startsWith('rc:'+name)) delete memos[k]; });
+  persist(); renderAll();
+}
+function clearRcForm(){ rcEditName=null; document.getElementById('rcAddBtn').textContent='追加'; document.getElementById('rcName').value='';document.getElementById('rcCourse').value='';document.getElementById('rcIcon').value='';document.getElementById('rcColor').value='#4CAF50'; }
+
+/* ---------- CRUD: 競走馬 ---------- */
+let hEditName = null;
+function onAddOrUpdateHorse(){
+  const name = document.getElementById('hName').value.trim(); if(!name) return alert('名前を入力してください');
+  const sex = document.getElementById('hSex').value.trim();
+  const record = document.getElementById('hRecord').value.trim();
+  const trainer = document.getElementById('hTrainer').value.trim();
+  const blood = document.getElementById('hBlood').value.trim();
+  const icon = document.getElementById('hIcon').value.trim();
+  const color = document.getElementById('hColor').value;
+  if(hEditName){
+    const idx = horses.findIndex(h=>h.name===hEditName);
+    if(idx>=0) horses[idx] = {...horses[idx],name,sex,record,trainer,blood,icon,color};
+    hEditName=null; document.getElementById('hAddBtn').textContent='追加';
+  }else{
+    horses.push({name,sex,record,trainer,blood,icon,color,_created:Date.now()});
+  }
+  persist(); clearHorseForm(); renderAll();
+}
+function editHorse(name){
+  const h = horses.find(x=>x.name===name); if(!h) return;
+  hEditName=h.name;
+  document.getElementById('hName').value=h.name;
+  document.getElementById('hSex').value=h.sex||'';
+  document.getElementById('hRecord').value=h.record||'';
+  document.getElementById('hTrainer').value=h.trainer||'';
+  document.getElementById('hBlood').value=h.blood||'';
+  document.getElementById('hIcon').value=h.icon||'';
+  document.getElementById('hColor').value=h.color||'#2196F3';
+  document.getElementById('hAddBtn').textContent='更新';
+  document.getElementById('tabHorse').click();
+}
+function deleteHorse(name){ if(!confirm(name+' を削除しますか？')) return; horses = horses.filter(h=>h.name!==name); Object.keys(memos).forEach(k=>{ if(k.startsWith('horse:'+name)) delete memos[k]; }); persist(); renderAll(); }
+function clearHorseForm(){ hEditName=null; document.getElementById('hAddBtn').textContent='追加'; document.getElementById('hName').value='';document.getElementById('hSex').value='';document.getElementById('hRecord').value='';document.getElementById('hTrainer').value='';document.getElementById('hBlood').value='';document.getElementById('hIcon').value='';document.getElementById('hColor').value='#2196F3'; }
+
+/* ---------- CRUD: レース ---------- */
+let raceEditName=null;
+function onAddOrUpdateRace(){
+  const name = document.getElementById('raceName').value.trim(); if(!name) return alert('レース名を入力してください');
+  const date = document.getElementById('raceDate').value;
+  const distance = document.getElementById('raceDistance').value.trim();
+  const icon = document.getElementById('raceIcon').value.trim();
+  const color = document.getElementById('raceColor').value;
+  if(raceEditName){
+    const idx = races.findIndex(r=>r.name===raceEditName);
+    if(idx>=0) races[idx] = {...races[idx],name,date,distance,icon,color};
+    raceEditName=null; document.getElementById('raceAddBtn').textContent='追加';
+  }else{
+    races.push({name,date,distance,icon,color,_created:Date.now()});
+  }
+  persist(); clearRaceForm(); renderAll();
+}
+function editRace(name){ const r=races.find(x=>x.name===name); if(!r) return; raceEditName=r.name; document.getElementById('raceName').value=r.name; document.getElementById('raceDate').value=r.date||''; document.getElementById('raceDistance').value=r.distance||''; document.getElementById('raceIcon').value=r.icon||''; document.getElementById('raceColor').value=r.color||'#FF9800'; document.getElementById('raceAddBtn').textContent='更新'; document.getElementById('tabRace').click(); }
+function deleteRace(name){ if(!confirm(name+' を削除しますか？')) return; races = races.filter(r=>r.name!==name); Object.keys(memos).forEach(k=>{ if(k.startsWith('race:'+name)) delete memos[k]; }); persist(); renderAll(); }
+function clearRaceForm(){ raceEditName=null; document.getElementById('raceAddBtn').textContent='追加'; document.getElementById('raceName').value=''; document.getElementById('raceDate').value=''; document.getElementById('raceDistance').value=''; document.getElementById('raceIcon').value=''; document.getElementById('raceColor').value='#FF9800'; }
+
+/* ---------- メモ ---------- */
+function saveMemo(){
+  const target = document.getElementById('memoTarget').value; if(!target) return alert('対象を選んでください');
+  const text = document.getElementById('memoText').value;
+  memos[target] = text; persist(); renderMemoList(); alert('保存しました');
+}
+function selectMemo(keyEnc){
+  // keyEnc may be encodeURIComponent when called from item
+  const key = decodeURIComponent(keyEnc);
+  document.getElementById('memoTarget').value = key;
+  document.getElementById('memoText').value = memos[key] || '';
+  // 移動タブ
+  document.getElementById('tabMemo').click();
+}
+function deleteMemo(key){ if(!confirm(key+' のメモを削除しますか？')) return; delete memos[key]; persist(); renderMemoList(); }
+function clearMemo(){ document.getElementById('memoTarget').value=''; document.getElementById('memoText').value=''; }
+
+/* ---------- 検索・並び替えに基づく表示 ---------- */
+function renderAllFiltered(){
+  const q = document.getElementById('globalSearch').value.trim().toLowerCase();
+  const mode = document.getElementById('sortMode').value;
+  // filter
+  const rcFiltered = racecourses.filter(r=> (r.name||'').toLowerCase().includes(q) || (r.course||'').toLowerCase().includes(q));
+  const hFiltered = horses.filter(h=> (h.name||'').toLowerCase().includes(q) || (h.record||'').toLowerCase().includes(q) || (h.trainer||'').toLowerCase().includes(q));
+  const raceFiltered = races.filter(r=> (r.name||'').toLowerCase().includes(q) || (r.distance||'').toLowerCase().includes(q));
+  // sort
+  if(mode==='kana'){ rcFiltered.sort(kanaSort); hFiltered.sort(kanaSort); raceFiltered.sort((a,b)=> (a.name||'').localeCompare(b.name||'','ja')); }
+  else if(mode==='created'){ rcFiltered.sort(createdSort); hFiltered.sort(createdSort); raceFiltered.sort(createdSort); }
+  renderRacecourses(rcFiltered); renderHorses(hFiltered); renderRaces(raceFiltered); renderMemoTargets(); renderMemoList();
+}
+function renderAll(){ renderAllFiltered(); }
+function renderAllInitial(){ renderAll(); }
+
+/* ---------- タブ操作 ---------- */
+['tabRc','tabHorse','tabRace','tabMemo'].forEach(id=>document.getElementById(id).addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  if(id==='tabRc') document.getElementById('rcSection').classList.add('active');
+  if(id==='tabHorse') document.getElementById('horseSection').classList.add('active');
+  if(id==='tabRace') document.getElementById('raceSection').classList.add('active');
+  if(id==='tabMemo') document.getElementById('memoSection').classList.add('active');
+}));
+
+/* ---------- 初期表示 ---------- */
+renderAllInitial();
+
+</script>
+</body>
+</html>
